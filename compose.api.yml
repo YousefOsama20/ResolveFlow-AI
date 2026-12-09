@@ -1,0 +1,22 @@
+services:
+  api:
+    profiles: ["api"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: ${CONTAINER_DATABASE_URL:-}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      REDIS_URL: redis://redis:6379/0
+      ENABLE_BENCHMARK_AUTH: ${ENABLE_BENCHMARK_AUTH:-false}
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET}
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    depends_on:
+      db:
+        condition: service_healthy

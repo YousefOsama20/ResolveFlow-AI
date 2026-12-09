@@ -1,0 +1,61 @@
+{
+  "status": "committed",
+  "tables": {
+    "customer": {
+      "source": 500,
+      "destination": 500
+    },
+    "payment_method": {
+      "source": 695,
+      "destination": 695
+    },
+    "product": {
+      "source": 50,
+      "destination": 50
+    },
+    "variant": {
+      "source": 591,
+      "destination": 591
+    },
+    "retail_order": {
+      "source": 1000,
+      "destination": 1000
+    },
+    "order_item": {
+      "source": 2978,
+      "destination": 2978
+    },
+    "fulfillment": {
+      "source": 577,
+      "destination": 577
+    },
+    "payment_transaction": {
+      "source": 1102,
+      "destination": 1102
+    },
+    "policy_document": {
+      "source": 1,
+      "destination": 1
+    },
+    "policy_chunk": {
+      "source": 12,
+      "destination": 12
+    },
+    "external_catalog_product": {
+      "source": 10000,
+      "destination": 10000
+    }
+  },
+  "source_relationships": {
+    "missing_order_customer": 0,
+    "missing_customer_order_backlink": 0,
+    "invalid_order_item_variant": 0,
+    "unknown_payment_method": 0,
+    "unlisted_fulfillment_item": 0,
+    "payment_amount_differs_from_item_total": 102,
+    "invalid_customer_order_link": 0
+  },
+  "destination_orphaned_order_items": 0,
+  "destination_payment_ownership_mismatches": 0,
+  "destination_orders_missing_customer": 0
+}

@@ -1,0 +1,33 @@
+{
+  "tau2_retail": {
+    "LICENSE": "e67c5aa0074dfcaefd3c3a1aedb94cb539234aecd15d5a972574e3200e6252fe",
+    "db.json": "413a65160adbdb5fde0ffc0015c49b6d70250b10c18128de169b597af7766765",
+    "tasks.json": "8e03ebce7901bd6218e7a7dc3105faa9324091a68058f7fe61c65262868812e8",
+    "split_tasks.json": "ed0580ec52575b63fbf76568af42490da6ee7783ecb4aa81af46961291358f20",
+    "policy.md": "2c9652afbce57d6e087768d37cda64d31c53d50b3e3225cfdb791bac66466467",
+    "reference/data_model.py": "f5ad09590953855cc49d2ab2ad5c0594be408cae74d1500fb278e5a6bf2c50d6",
+    "reference/tools.py": "d0a9afdd44dbb1e7b1b4d19e0acf8ba9e3c99db78f775383a4b63fe5b0ccf52a",
+    "reference/environment.py": "f7fd25aedcef80d0652320d082670d87ea046d0ddc511535d1c4015bd4d52537",
+    "reference/utils.py": "a385b085b63d0e5921c15f7e2201b00df1d984990f4dbb7b24a867e3bf7cb648",
+    "reference/evaluator.py": "adc929736ee3d75186fcd5c7cf5d5a4036814a9b73a845f7a513b39a44e9bc93",
+    "reference/evaluator_env.py": "e883703cb57120ac193af7b6cf2c7e1d1394db80591600824275a54ec0114989",
+    "reference/evaluator_action.py": "4347ec90fd09db73b9f7e46515220363f91f0c3b12aeddf7ece83346f49227f8"
+  },
+  "bitext": {
+    "bitext-retail-ecommerce-llm-chatbot-training-dataset.csv": "13a988266fed4e2b2c1ff947a89ef220ce09b5b13ac83c4a1496c0d7b81e8127",
+    "README.md": "7d86648704deb3cbe9171a0d0596ca8030e999691f9f05346038c80e699f17d0"
+  },
+  "amazon_electronics": {
+    "README.md": "98564a55cfca48704ee5c9d30df11f5a0c24d00e19c53c4ec7fb34abcec5ae0f",
+    "full-00000-of-00010.parquet": "116fe3967889da3d2fd1f5785f46532955d7c952649aa8eebf6eb6434bb9db16",
+    "full-00001-of-00010.parquet": "9b32782313769ddc64b8b959aa6b60be520c09ef3f4485917dec0b98ed0d7ab7",
+    "full-00002-of-00010.parquet": "c2d3ca9f83a986a25fa66c8c66812daeb0e5ea15701fbd77bcbc2939b197f934",
+    "full-00003-of-00010.parquet": "c61d2128abd3420c3f95ec2b55ebc13dbad6b5e5953d40fdfa485a45e21a648f",
+    "full-00004-of-00010.parquet": "254ce8d4fb835a4e1ff62a2c8e421d3c2cb08490ba2c4b39eb17fb81368ec076",
+    "full-00005-of-00010.parquet": "76d7a5d65a3128684a50d9b2d001134914554a4412ee94924d7ce11335fa805b",
+    "full-00006-of-00010.parquet": "2c2d6fa3517cf377449f5ba34114b019eee6377deb7f5b9870bf0576e36199bb",
+    "full-00007-of-00010.parquet": "c6b97eaaa3579712b961063ed4de16042ea3d49654b9e448947f8a406487eba9",
+    "full-00008-of-00010.parquet": "2d71b84f1ab378b432213c29cc460d134bb0d0f35bc72540b9b8a0611e2ebf28",
+    "full-00009-of-00010.parquet": "9676263126312281e7fda20acb09468d3bfed9cdec9515332a17db7216b0d48b"
+  }
+}
