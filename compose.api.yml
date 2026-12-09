@@ -4,7 +4,12 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+    volumes:
+      - ${KNOWLEDGE_MODEL_HOST_DIR:-./data/models/multilingual-e5-small}:/app/data/models/multilingual-e5-small:ro
     environment:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      NLP_OPENROUTER_MODEL: ${NLP_OPENROUTER_MODEL:-meta/muse-ember-1.1:free}
+      KNOWLEDGE_MODEL_THREADS: ${KNOWLEDGE_MODEL_THREADS:-2}
       DATABASE_URL: ${CONTAINER_DATABASE_URL:-}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
       REDIS_URL: redis://redis:6379/0

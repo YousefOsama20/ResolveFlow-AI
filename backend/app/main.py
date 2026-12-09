@@ -10,6 +10,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException
 
+from backend.app.api.v1.endpoints.agent import router as agent_router
+from backend.app.api.v1.endpoints.knowledge import router as knowledge_router
 from backend.app.api.v1.endpoints.platform import router as platform_router
 from backend.app.api.v1.endpoints.retail import router
 from backend.app.db.session import connect
@@ -47,6 +49,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="ResolveFlow AI", lifespan=lifespan)
 app.include_router(router, prefix="/api/v1")
 app.include_router(platform_router, prefix="/api/v1")
+app.include_router(knowledge_router, prefix="/api/v1")
+app.include_router(agent_router, prefix="/api/v1")
 
 
 @app.exception_handler(HTTPException)

@@ -1,0 +1,181 @@
+{
+  "model_id": "multilingual-e5-small-int8:761b726dd34fb83930e26aab4e9ac3899aa1fa78:256",
+  "coverage": {
+    "policy": {
+      "active": 12,
+      "embedded": 12
+    },
+    "catalog": {
+      "active": 26731,
+      "embedded": 26731
+    }
+  },
+  "keyword": {
+    "hit_at_5": 0.714,
+    "mrr_at_5": 0.714,
+    "median_ms": 4.1,
+    "cases": [
+      {
+        "kind": "policy",
+        "query": "cancel pending order",
+        "expected": "Cancel pending order",
+        "rank": 1,
+        "ms": 11.0
+      },
+      {
+        "kind": "policy",
+        "query": "exchange delivered order",
+        "expected": "Exchange delivered order",
+        "rank": 1,
+        "ms": 4.1
+      },
+      {
+        "kind": "policy",
+        "query": "return delivered order",
+        "expected": "Return delivered order",
+        "rank": 1,
+        "ms": 3.2
+      },
+      {
+        "kind": "policy",
+        "query": "إلغاء طلب لسه ماتشحنش",
+        "expected": "Cancel pending order",
+        "rank": null,
+        "ms": 4.1
+      },
+      {
+        "kind": "policy",
+        "query": "كيف أرجع طلبا وصلني؟",
+        "expected": "Return delivered order",
+        "rank": null,
+        "ms": 2.7
+      },
+      {
+        "kind": "catalog",
+        "query": "Kindle Paperwhite 5Pack Micro USB Cable",
+        "expected": "B01M707FMD",
+        "rank": 1,
+        "ms": 10.7
+      },
+      {
+        "kind": "catalog",
+        "query": "Fatshark teleporter V3 headset",
+        "expected": "Fatshark",
+        "rank": 1,
+        "ms": 7.3
+      }
+    ]
+  },
+  "semantic": {
+    "hit_at_5": 1.0,
+    "mrr_at_5": 0.929,
+    "median_ms": 10.9,
+    "cases": [
+      {
+        "kind": "policy",
+        "query": "cancel pending order",
+        "expected": "Cancel pending order",
+        "rank": 1,
+        "ms": 12.7
+      },
+      {
+        "kind": "policy",
+        "query": "exchange delivered order",
+        "expected": "Exchange delivered order",
+        "rank": 1,
+        "ms": 9.2
+      },
+      {
+        "kind": "policy",
+        "query": "return delivered order",
+        "expected": "Return delivered order",
+        "rank": 1,
+        "ms": 8.8
+      },
+      {
+        "kind": "policy",
+        "query": "إلغاء طلب لسه ماتشحنش",
+        "expected": "Cancel pending order",
+        "rank": 2,
+        "ms": 10.9
+      },
+      {
+        "kind": "policy",
+        "query": "كيف أرجع طلبا وصلني؟",
+        "expected": "Return delivered order",
+        "rank": 1,
+        "ms": 9.8
+      },
+      {
+        "kind": "catalog",
+        "query": "Kindle Paperwhite 5Pack Micro USB Cable",
+        "expected": "B01M707FMD",
+        "rank": 1,
+        "ms": 90.7
+      },
+      {
+        "kind": "catalog",
+        "query": "Fatshark teleporter V3 headset",
+        "expected": "Fatshark",
+        "rank": 1,
+        "ms": 70.4
+      }
+    ]
+  },
+  "hybrid": {
+    "hit_at_5": 1.0,
+    "mrr_at_5": 0.929,
+    "median_ms": 15.3,
+    "cases": [
+      {
+        "kind": "policy",
+        "query": "cancel pending order",
+        "expected": "Cancel pending order",
+        "rank": 1,
+        "ms": 17.5
+      },
+      {
+        "kind": "policy",
+        "query": "exchange delivered order",
+        "expected": "Exchange delivered order",
+        "rank": 1,
+        "ms": 12.4
+      },
+      {
+        "kind": "policy",
+        "query": "return delivered order",
+        "expected": "Return delivered order",
+        "rank": 1,
+        "ms": 13.7
+      },
+      {
+        "kind": "policy",
+        "query": "إلغاء طلب لسه ماتشحنش",
+        "expected": "Cancel pending order",
+        "rank": 2,
+        "ms": 15.3
+      },
+      {
+        "kind": "policy",
+        "query": "كيف أرجع طلبا وصلني؟",
+        "expected": "Return delivered order",
+        "rank": 1,
+        "ms": 14.3
+      },
+      {
+        "kind": "catalog",
+        "query": "Kindle Paperwhite 5Pack Micro USB Cable",
+        "expected": "B01M707FMD",
+        "rank": 1,
+        "ms": 77.1
+      },
+      {
+        "kind": "catalog",
+        "query": "Fatshark teleporter V3 headset",
+        "expected": "Fatshark",
+        "rank": 1,
+        "ms": 77.1
+      }
+    ]
+  }
+}

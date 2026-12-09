@@ -1,4 +1,4 @@
-"""Analyze one message from stdin using the configured OpenAI model."""
+"""Analyze one message from stdin using the configured OpenRouter model."""
 
 import json
 import os
@@ -8,13 +8,13 @@ import httpx
 from dotenv import load_dotenv
 
 from backend.app.services.nlp import MAX_MESSAGE_CHARS, analyze_message
-from backend.app.services.openai_nlp import NlpProviderError, OpenAINlpProvider
+from backend.app.services.openrouter_nlp import NlpProviderError, OpenRouterNlpProvider
 
 
 def main() -> int:
     """Analyze one message from standard input.
 
-    Load local environment settings and call the configured OpenAI
+    Load local environment settings and call the configured OpenRouter
     provider. Write the result as JSON or send an error to standard error.
 
     Returns:
@@ -23,8 +23,8 @@ def main() -> int:
     load_dotenv()
     try:
         with httpx.Client() as client:
-            provider = OpenAINlpProvider(
-                client, os.getenv("OPENAI_API_KEY", ""), os.getenv("NLP_OPENAI_MODEL", ""),
+            provider = OpenRouterNlpProvider(
+                client, os.getenv("OPENROUTER_API_KEY", ""), os.getenv("NLP_OPENROUTER_MODEL", "meta/muse-ember-1.1:free"),
             )
             result = analyze_message(sys.stdin.read(MAX_MESSAGE_CHARS + 1), provider)
     except (ValueError, NlpProviderError) as exc:

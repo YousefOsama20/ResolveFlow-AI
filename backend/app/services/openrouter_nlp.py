@@ -1,4 +1,4 @@
-"""Call the OpenAI Responses API and validate its structured prediction."""
+"""Call the OpenRouter Chat Completions API and validate its structured prediction."""
 
 from typing import Any
 
@@ -39,7 +39,7 @@ def _strict_schema(node: dict[str, Any]) -> dict[str, Any]:
     return node
 
 
-class OpenAINlpProvider:
+class OpenRouterNlpProvider:
     """Use a configured model and HTTP client for one prediction at a time."""
 
     def __init__(self, client: httpx.Client, api_key: str, model: str) -> None:
@@ -47,23 +47,23 @@ class OpenAINlpProvider:
 
         Args:
             client: HTTP client used for requests. The caller owns its lifecycle.
-            api_key: Credential for the OpenAI API.
+            api_key: Credential for the OpenRouter API.
             model: Model ID that supports structured output.
 
         Raises:
             ValueError: If the credential or model ID is blank.
         """
         if not api_key.strip() or not model.strip():
-            raise ValueError("Configure OPENAI_API_KEY and NLP_OPENAI_MODEL")
+            raise ValueError("Configure OPENROUTER_API_KEY and NLP_OPENROUTER_MODEL")
         self.client = client
         self.api_key = api_key
         self.model = model
 
     def analyze(self, text: str) -> dict[str, object]:
-        """Submit one message to OpenAI and validate the prediction.
+        """Submit one message to OpenRouter and validate the prediction.
 
-        Send the text as customer input with a strict response schema and
-        request storage disabled. The HTTP request uses a 30-second timeout.
+        Send the text with a strict response schema and exclude routes that
+        collect data. The HTTP request uses a 30-second timeout.
 
         Args:
             text: Normalized customer message to submit to the provider.
@@ -78,16 +78,18 @@ class OpenAINlpProvider:
         """
         try:
             response = self.client.post(
-                "https://api.openai.com/v1/responses",
+                "https://openrouter.ai/api/v1/chat/completions",
                 headers={"Authorization": f"Bearer {self.api_key}"},
                 json={
                     "model": self.model,
-                    "instructions": CLASSIFY_MESSAGE,
-                    "input": [{"role": "user", "content": text}],
-                    "store": False,
-                    "max_output_tokens": 1500,
-                    "text": {"format": {
-                        "type": "json_schema", "name": "nlp_prediction", "strict": True,
+                    "messages": [
+                        {"role": "system", "content": CLASSIFY_MESSAGE},
+                        {"role": "user", "content": text},
+                    ],
+                    "provider": {"require_parameters": True, "data_collection": "deny"},
+                    "max_tokens": 1500,
+                    "response_format": {"type": "json_schema", "json_schema": {
+                        "name": "nlp_prediction", "strict": True,
                         "schema": _strict_schema(NlpPrediction.model_json_schema()),
                     }},
                 },
@@ -95,19 +97,18 @@ class OpenAINlpProvider:
             )
             response.raise_for_status()
             payload = response.json()
-            if payload["status"] != "completed":
-                raise NlpProviderError("NLP provider response did not complete")
-            parts = [
-                part for item in payload["output"] if item["type"] == "message"
-                for part in item["content"]
-            ]
-            if any(part["type"] == "refusal" for part in parts):
+            if payload.get("error"):
+                raise NlpProviderError("NLP provider returned an error")
+            choice = payload["choices"][0]
+            message = choice["message"]
+            if message.get("refusal") or choice["finish_reason"] == "content_filter":
                 raise NlpProviderError("NLP provider refused message analysis")
-            output = "".join(part["text"] for part in parts if part["type"] == "output_text")
-            return NlpPrediction.model_validate_json(output).model_dump()
+            if choice["finish_reason"] != "stop":
+                raise NlpProviderError("NLP provider response did not complete")
+            return NlpPrediction.model_validate_json(message["content"]).model_dump()
         except httpx.HTTPStatusError as exc:
             raise NlpProviderError(f"NLP provider returned HTTP {exc.response.status_code}") from None
         except httpx.RequestError:
             raise NlpProviderError("NLP provider request failed") from None
-        except (KeyError, TypeError, ValueError):
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError):
             raise NlpProviderError("NLP provider returned an invalid prediction") from None

@@ -99,7 +99,7 @@ The orchestrator entry point is `analyze_message(text, provider) -> NlpResult` i
 
 `backend/app/services/intent_mapping.py` maps all 46 original Bitext labels. Ambiguous or unsupported dataset labels map to `UNKNOWN`. The original labels remain available in the processed datasets. This mapping is for dataset labels, while live messages go through the NLP provider.
 
-For a live run, set `OPENAI_API_KEY` and `NLP_OPENAI_MODEL` in the local `.env`. The example config uses `gpt-4.1-mini`. The adapter sends the supplied message as input, requests schema-constrained output, and uses `store=false`. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs).
+For a live run, set `OPENROUTER_API_KEY` in the local `.env`. `NLP_OPENROUTER_MODEL` defaults to `meta/muse-ember-1.1:free` through OpenRouter. The classifier sends the customer message to OpenRouter, requires a strict output schema, and excludes upstream routes that collect data. [OpenRouter structured outputs](https://openrouter.ai/docs/guides/features/structured-outputs) · [Provider routing](https://openrouter.ai/docs/guides/routing/provider-selection).
 
 ```powershell
 'My order is late. When will it arrive?' | .venv/Scripts/python -m scripts.analyze_message
@@ -107,3 +107,59 @@ For a live run, set `OPENAI_API_KEY` and `NLP_OPENAI_MODEL` in the local `.env`.
 ```
 
 The focused tests use a fake provider and mocked HTTP responses, including refusal, incomplete output, and invalid payloads. They run without provider credentials.
+
+
+## Phase 4 knowledge ingestion and keyword retrieval
+
+The first Phase 4 milestone builds a PostgreSQL evidence index from the imported retail policy and Electronics catalog. Run the migration and refresh the evidence after the Phase 1 import.
+
+```powershell
+.venv/Scripts/python -m alembic upgrade head
+.venv/Scripts/python -m scripts.ingest_knowledge
+```
+
+Use `--source policy --organization-id <id>` to refresh a single tenant policy or `--source catalog` to refresh the shared catalog. A refresh retains previous revisions and marks the latest evidence as active. Policy sections retain their original text and heading paths. Catalog chunks contain descriptions, features, and selected specifications. Citations carry the pinned source URL, revision, and the source chunk ID or parent ASIN.
+
+`search_evidence(db, query, kind, ...)` returns ranked evidence and citation metadata. Policy callers provide an organization ID from trusted authentication context. The shared catalog supports exact category filtering. Empty results indicate that the keyword index found no evidence. The imported Electronics evidence describes a historical snapshot. Live price, stock, order, and payment questions belong to the business APIs.
+
+### Embeddings and hybrid retrieval
+
+Phase 4 uses a pinned, quantized multilingual E5-small ONNX model. The model runs on CPU, encodes queries and passages with their respective prefixes, and stores a normalized 384-dimensional vector per evidence revision and model. This implementation truncates at 256 input tokens. [Model documentation](https://huggingface.co/intfloat/multilingual-e5-small).
+
+```powershell
+.venv/Scripts/python -m pip install -r backend/requirements.txt
+.venv/Scripts/python -m scripts.download_embedding_model
+.venv/Scripts/python -m alembic upgrade head
+.venv/Scripts/python -m scripts.embed_knowledge --source policy
+.venv/Scripts/python -m scripts.embed_knowledge --source catalog
+.venv/Scripts/python -m scripts.evaluate_knowledge --require-complete --output data/reports/knowledge_retrieval_evaluation.json
+```
+
+Embedding backfill commits each batch and skips existing vectors for the pinned model. Rerun it after refreshing evidence. The default model folder is gitignored and mounted read-only by the API container. Use `KNOWLEDGE_MODEL_DIR` to change the native host path or `KNOWLEDGE_MODEL_HOST_DIR` to change the Compose mount source. The report records embedding coverage, hit rate and reciprocal rank at five, and median search latency. It uses a small, hand-labeled English and Arabic smoke set.
+
+| HTTP endpoint | Scope |
+| --- | --- |
+| `POST /api/v1/knowledge/policies/search` | Requires an access JWT and `X-Organization-ID`. Membership controls the policy scope. |
+| `POST /api/v1/knowledge/catalog/search` | Searches the shared historical Electronics catalog. |
+
+Both accept `query`, `mode` (`keyword`, `semantic`, or `hybrid`), `limit`, and optional exact `source_id` and `revision` filters. Catalog also accepts `category`. Active evidence is filtered before exact cosine ranking. Hybrid retrieval reranks the independent lexical and vector lists using reciprocal rank fusion and returns citations with each hit. An empty hit list sets `insufficient_evidence`.
+
+`knowledge_tools(engine, provider, organization_id)` supplies two LangGraph-compatible structured tools. Bind the verified tenant before constructing the tools. The tool arguments expose search text and optional catalog category. Grounded answer generation belongs to Phase 5.
+
+
+## Phase 5 read-only agent milestone
+
+`POST /api/v1/agents/execute` runs one LangGraph turn. Send an access JWT and `X-Organization-ID` for an owner, admin, or agent. The JSON body accepts a conversation ID and a message.
+
+```json
+{
+  "conversation_id": "<conversation-id>",
+  "message": "Where is order #W1234567?"
+}
+```
+
+The graph classifies the message and routes it to tracking, policy retrieval, or an unsupported-workflow response. For tracking, the authenticated account needs a verified customer identity in the selected organization, and the conversation must belong to that same customer. The graph checks the extracted reference against the message and returns the order status and tracking references only after an ownership-scoped lookup. For policy questions, it returns a source-linked excerpt from tenant-scoped hybrid retrieval.
+
+The endpoint writes an execution record, a compact audit event, and sanitized metadata for completed lookups. Its initial workflows are read-only and its response templates use English. Use the Phase 3 OpenRouter configuration for live classification and the Phase 4 local model for hybrid policy retrieval. The isolated test suite supplies fixture providers.
+
+Durable graph checkpointing, approval interrupts, business mutations, additional specialist workflows, and execution-history endpoints remain Phase 5 milestones.

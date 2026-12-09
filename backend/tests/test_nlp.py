@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from backend.app.schemas.nlp import NlpEntities, ResolveFlowIntent
 from backend.app.services.intent_mapping import BITEXT_TO_RESOLVEFLOW, map_bitext_intent
 from backend.app.services.nlp import analyze_message
-from backend.app.services.openai_nlp import NlpProviderError, OpenAINlpProvider
+from backend.app.services.openrouter_nlp import NlpProviderError, OpenRouterNlpProvider
 
 EXAMPLE = "\u0627\u0644\u0627\u0648\u0631\u062f\u0631 \u0628\u062a\u0627\u0639\u064a \u0627\u062a\u0623\u062e\u0631"
 
@@ -65,8 +65,8 @@ def test_bitext_mapping_covers_source_taxonomy() -> None:
     assert map_bitext_intent("unexpected_source_label") == ResolveFlowIntent.UNKNOWN
 
 
-def test_openai_request_and_validated_result() -> None:
-    """Exercise the Responses API request and a representative structured response."""
+def test_openrouter_request_and_validated_result() -> None:
+    """Exercise the OpenRouter API request and a representative structured response."""
     def respond(request: httpx.Request) -> httpx.Response:
         """Check the outgoing request and return a canned successful response.
         
@@ -74,18 +74,20 @@ def test_openai_request_and_validated_result() -> None:
             request: The request captured by the mock HTTP transport.
         
         Returns:
-            A Responses API payload containing a valid tracking prediction.
+            A OpenRouter API payload containing a valid tracking prediction.
         
         Raises:
             AssertionError: If the request's URL, credentials, body, or strict
                 output schema differs from the expected request.
         """
         body = json.loads(request.content)
-        assert request.url.path == "/v1/responses"
+        assert request.url.host == "openrouter.ai"
+        assert request.url.path == "/api/v1/chat/completions"
         assert request.headers["Authorization"] == "Bearer fixture-key"
-        assert body["store"] is False
-        assert body["input"][0]["content"] == "Track parcel ABC-123"
-        fmt = body["text"]["format"]
+        assert body["provider"] == {"require_parameters": True, "data_collection": "deny"}
+        assert body["messages"][-1]["content"] == "Track parcel ABC-123"
+        assert body["response_format"]["type"] == "json_schema"
+        fmt = body["response_format"]["json_schema"]
         assert fmt["strict"] is True
         schema = fmt["schema"]
         assert set(schema["required"]) == set(schema["properties"])
@@ -94,25 +96,26 @@ def test_openai_request_and_validated_result() -> None:
         prediction = dict(language="en", dialect=None, intent="ORDER_TRACKING",
                           sentiment="neutral", urgency="normal",
                           entities=NlpEntities(tracking_id="ABC-123").model_dump())
-        return httpx.Response(200, json={"status": "completed", "output": [
-            {"type": "message", "content": [{"type": "output_text", "text": json.dumps(prediction)}]},
+        return httpx.Response(200, json={"choices": [
+            {"finish_reason": "stop", "message": {"content": json.dumps(prediction)}},
         ]})
 
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
-        result = analyze_message("Track parcel ABC-123", OpenAINlpProvider(client, "fixture-key", "fixture-model"))
+        result = analyze_message("Track parcel ABC-123", OpenRouterNlpProvider(client, "fixture-key", "fixture-model"))
     assert result.entities.tracking_id == "ABC-123"
     assert not result.requires_clarification
 
 
 @pytest.mark.parametrize(("status", "part", "error"), [
-    ("incomplete", {}, "did not complete"),
-    ("completed", {"type": "refusal"}, "refused"),
-    ("completed", {"type": "output_text", "text": "{}"}, "invalid prediction"),
+    ("length", {}, "did not complete"),
+    ("stop", {"refusal": "Cannot classify"}, "refused"),
+    ("content_filter", {}, "refused"),
+    ("stop", {"content": "{}"}, "invalid prediction"),
 ])
-def test_openai_rejects_unusable_responses(status: str, part: dict[str, str], error: str) -> None:
+def test_openrouter_rejects_unusable_responses(status: str, part: dict[str, str], error: str) -> None:
     """Reject incomplete responses, refusals, and invalid structured data."""
     with httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200, json={
-        "status": status, "output": [{"type": "message", "content": [part]}],
+        "choices": [{"finish_reason": status, "message": part}],
     }))) as client:
         with pytest.raises(NlpProviderError, match=error):
-            analyze_message("Help", OpenAINlpProvider(client, "fixture-key", "fixture-model"))
+            analyze_message("Help", OpenRouterNlpProvider(client, "fixture-key", "fixture-model"))

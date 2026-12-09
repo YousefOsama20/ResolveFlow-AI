@@ -43,7 +43,7 @@ def postgres(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Engine,
     namespace = "test_" + uuid4().hex
     with main.begin() as db:
         db.execute(text(f"CREATE SCHEMA {namespace}"))
-    url = make_url(database_url()).update_query_dict({"options": f"-csearch_path={namespace}"})
+    url = make_url(database_url()).update_query_dict({"options": f"-csearch_path={namespace},public"})
     from _pytest.monkeypatch import MonkeyPatch
     with MonkeyPatch.context() as patch:
         patch.setenv("DATABASE_URL", url.render_as_string(hide_password=False))
@@ -54,7 +54,7 @@ def postgres(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Engine,
         try:
             with engine.connect() as db:
                 assert db.scalar(text("SELECT current_schema()")) == namespace
-                assert db.scalar(text("SELECT to_regclass('alembic_version')")) is None
+                assert db.scalar(text("SELECT to_regclass(:table)"), {"table": f"{namespace}.alembic_version"}) is None
             command.upgrade(config, "head")
             command.check(config)
             patch.setattr(import_retail, "REPORTS", tmp_path_factory.mktemp("reports"))
