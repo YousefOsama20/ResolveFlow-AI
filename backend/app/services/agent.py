@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from time import perf_counter
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import Connection
@@ -12,14 +13,20 @@ from backend.app.models import tables as retail
 from backend.app.repositories import platform as repo
 from backend.app.repositories import retail as rows
 from backend.app.schemas.agent import AgentRequest, AgentResult
+from backend.app.schemas.conversation_memory import StoredTurnResult
 from backend.app.schemas.knowledge import EvidenceHit, RetrievalQuery
 from backend.app.schemas.nlp import NlpEntities
 from backend.app.services.agent_graph import AgentState, OrderEvidence, build_read_graph
-from backend.app.services.auth import WRITERS, Actor, permit
+from backend.app.services.auth import Actor
+from backend.app.services.conversation_memory import (
+    AGENT_STATES,
+    lock_conversation,
+    previous_order_id,
+    remember_turn,
+)
 from backend.app.services.embeddings import EmbeddingProvider
 from backend.app.services.knowledge import retrieve
 from backend.app.services.nlp import NlpProvider
-from backend.app.services.platform import scoped
 from backend.app.services.security import digest
 
 
@@ -61,7 +68,7 @@ def execute(
     db: Connection, actor: Actor, request: AgentRequest, provider: NlpProvider,
     embedding_provider: Callable[[], EmbeddingProvider],
 ) -> AgentResult:
-    """Run one authorized agent turn and save a minimal execution and tool audit.
+    """Run one authorized turn and persist its outcome, summary, and execution audit.
 
     Args:
         db: Caller-owned transaction for conversation reads and execution logs.
@@ -74,14 +81,16 @@ def execute(
         The execution ID, outcome, response and citation or order evidence.
 
     Raises:
-        HTTPException: If the caller's role or conversation scope is invalid.
+        HTTPException: If the caller lacks access or the conversation is paused.
         SQLAlchemyError: If a database read or audit write fails.
     """
-    permit(actor, WRITERS)
-    conversation = scoped(db, actor, t.conversation, request.conversation_id)
+    conversation = lock_conversation(db, actor, request.conversation_id)
+    if conversation["status"] not in AGENT_STATES:
+        raise HTTPException(409, "The agent cannot reply in the current conversation state")
     identity = rows.one(db, t.customer_identity, organization_id=actor.organization_id, user_id=actor.user_id)
     customer_id = conversation["customer_id"]
     verified = identity is not None and customer_id is not None and identity["customer_id"] == customer_id
+    verified_customer_id = customer_id if verified else None
     configuration = digest([actor.organization_id, "phase5-read-only-v1"])
     db.execute(insert(t.agent_configuration).values(
         id=configuration, organization_id=actor.organization_id, name="Read-only agent v1",
@@ -120,7 +129,8 @@ def execute(
 
     initial: AgentState = {
         "conversation_id": request.conversation_id, "organization_id": actor.organization_id,
-        "customer_id": customer_id if verified else None, "customer_verified": verified,
+        "customer_id": verified_customer_id, "customer_verified": verified,
+        "previous_order_id": previous_order_id(db, actor, request.conversation_id, verified_customer_id),
         "messages": [request.message], "pending_action": None, "approval_required": False,
         "confirmation_required": False,
     }
@@ -135,9 +145,15 @@ def execute(
             "duration_ms": round((perf_counter() - started) * 1000, 1), "error": state.get("error"),
         },
     )
-    return AgentResult(
+    result = AgentResult(
         execution_id=execution_id, conversation_id=request.conversation_id, workflow=state["workflow"],
         status=state["workflow_status"], intent=state.get("intent"), response=state["final_response"],
         missing_entities=state.get("missing_entities", []), citations=state.get("retrieved_documents", []),
         order_evidence=state.get("tool_results", []), error=state.get("error"),
     )
+    remember_turn(
+        db, actor, request.message,
+        StoredTurnResult(**result.model_dump(), extracted_entities=state.get("entities")),
+        verified_customer_id,
+    )
+    return result

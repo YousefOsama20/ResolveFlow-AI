@@ -84,6 +84,9 @@ def test_openrouter_request_and_validated_result() -> None:
         assert request.url.host == "openrouter.ai"
         assert request.url.path == "/api/v1/chat/completions"
         assert request.headers["Authorization"] == "Bearer fixture-key"
+        assert body["model"] == "meta/muse-ember-1.1:free"
+        assert body["reasoning"] == {"effort": "low"}
+        assert body["max_tokens"] == 4096
         assert body["provider"] == {"require_parameters": True, "data_collection": "deny"}
         assert body["messages"][-1]["content"] == "Track parcel ABC-123"
         assert body["response_format"]["type"] == "json_schema"
@@ -101,7 +104,9 @@ def test_openrouter_request_and_validated_result() -> None:
         ]})
 
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
-        result = analyze_message("Track parcel ABC-123", OpenRouterNlpProvider(client, "fixture-key", "fixture-model"))
+        result = analyze_message(
+            "Track parcel ABC-123", OpenRouterNlpProvider(client, "fixture-key", "meta/muse-ember-1.1:free"),
+        )
     assert result.entities.tracking_id == "ABC-123"
     assert not result.requires_clarification
 

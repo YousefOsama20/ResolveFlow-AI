@@ -11,8 +11,14 @@ from backend.app.models import platform as t
 from backend.app.models import tables as retail
 from backend.app.repositories import platform as repo
 from backend.app.schemas import platform as schema
+from backend.app.schemas.conversation_memory import (
+    ConversationSummary,
+    HandoffContext,
+    HandoffInput,
+    RecentAgentTurn,
+)
 from backend.app.schemas.retail import Customer
-from backend.app.services import auth
+from backend.app.services import auth, conversation_memory
 from backend.app.services import platform as service
 
 router = APIRouter()
@@ -279,6 +285,39 @@ def conversation(conversation_id: str, db: DB, current: Actor) -> RowMapping:
         HTTPException: If the conversation is unavailable in this organization (404).
     """
     return service.scoped(db, current, t.conversation, conversation_id)
+
+
+@router.post("/conversations/{conversation_id}/handoff", response_model=HandoffContext)
+def handoff_conversation(conversation_id: str, payload: HandoffInput, db: DB, current: Actor) -> HandoffContext:
+    """Pause autonomous replies and return the transcript and evidence to the employee."""
+    return conversation_memory.handoff(db, current, conversation_id, payload.reason)
+
+
+@router.post("/conversations/{conversation_id}/resume", response_model=schema.Conversation)
+def resume_conversation(conversation_id: str, db: DB, current: Actor) -> schema.Conversation:
+    """Allow an assignee or admin to explicitly return control to the agent."""
+    return conversation_memory.resume(db, current, conversation_id)
+
+
+@router.get("/conversations/{conversation_id}/summary", response_model=ConversationSummary)
+def conversation_summary(conversation_id: str, db: DB, current: Actor) -> ConversationSummary:
+    """Read the generated conversation summary within the active organization."""
+    return conversation_memory.get_summary(db, current, conversation_id)
+
+
+@router.get("/conversations/{conversation_id}/agent-turns", response_model=list[RecentAgentTurn])
+def conversation_agent_turns(conversation_id: str, db: DB, current: Actor) -> list[RecentAgentTurn]:
+    """Return recent customer and agent turns to write-capable members of the conversation tenant."""
+    auth.permit(current, auth.WRITERS)
+    service.scoped(db, current, t.conversation, conversation_id)
+    return [RecentAgentTurn.model_validate(row) for row in conversation_memory.recent_turns(db, current, conversation_id)]
+
+
+@router.delete("/conversations/{conversation_id}/agent-memory", status_code=204)
+def delete_agent_memory(conversation_id: str, db: DB, current: Actor) -> Response:
+    """Let a tenant admin remove the conversation's agent turns and generated summary."""
+    conversation_memory.delete_memory(db, current, conversation_id)
+    return Response(status_code=204)
 
 
 @router.post("/conversations/{conversation_id}/messages", response_model=schema.Message, status_code=201)

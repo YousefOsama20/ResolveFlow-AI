@@ -32,6 +32,7 @@ class AgentState(TypedDict, total=False):
     organization_id: str
     customer_id: str | None
     customer_verified: bool
+    previous_order_id: str | None
     messages: list[str]
     language: str
     dialect: str | None
@@ -53,6 +54,16 @@ class AgentState(TypedDict, total=False):
 
 OrderLookup = Callable[[str, NlpEntities], OrderEvidence | None]
 PolicyLookup = Callable[[str], list[EvidenceHit]]
+TRACKING_FOLLOW_UPS = frozenset({
+    "where is it", "where is it now", "has it arrived", "is it delivered yet", "when will it arrive",
+    "and when will it arrive", "هو فين دلوقتي", "هيوصل امتى",
+})
+
+
+def is_tracking_follow_up(state: AgentState) -> bool:
+    """Recognize explicit tracking follow-ups when a verified prior order is available."""
+    message = normalize_message(state["messages"][-1]).casefold().rstrip("?.!؟ ")
+    return state.get("previous_order_id") is not None and message in TRACKING_FOLLOW_UPS
 
 
 def build_read_graph(
@@ -87,6 +98,8 @@ def build_read_graph(
             return END
         if state["intent"] in {ResolveFlowIntent.ORDER_TRACKING, ResolveFlowIntent.DELIVERY_COMPLAINT}:
             return "tracking"
+        if state["intent"] in {ResolveFlowIntent.GENERAL_QUESTION, ResolveFlowIntent.UNKNOWN} and is_tracking_follow_up(state):
+            return "tracking"
         if state["intent"] == ResolveFlowIntent.POLICY_QUESTION:
             return "policy"
         return "unsupported"
@@ -103,6 +116,8 @@ def build_read_graph(
             value = getattr(entities, field)
             if value is not None and not re.search(rf"(?<!\w){re.escape(value)}(?!\w)", message):
                 setattr(entities, field, None)
+        if entities.order_id is None and entities.tracking_id is None and is_tracking_follow_up(state):
+            entities.order_id = state["previous_order_id"]
         if entities.order_id is None and entities.tracking_id is None:
             return {"workflow": "order_tracking", "workflow_status": "needs_input",
                     "missing_entities": ["order_id"],
@@ -115,7 +130,7 @@ def build_read_graph(
         references = ", ".join(evidence["tracking_ids"])
         response = f"{status} Tracking references: {references}." if references else status
         return {"workflow": "order_tracking", "workflow_status": "completed",
-                "tool_results": [evidence], "final_response": response}
+                "tool_results": [evidence], "final_response": response, "missing_entities": []}
 
     def policy(state: AgentState) -> AgentState:
         """Return a cited policy excerpt or an explicit insufficient-evidence response."""

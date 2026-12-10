@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     String,
     Table,
     Text,
@@ -90,6 +91,16 @@ exchange_request = table("exchange_request", ref("order_id", "retail_order.id", 
                          json_column("details"), created())
 conversation = scoped(
     "conversation", Column("customer_id", String), text("created_by"), text("subject"),
+    Column("status", String, nullable=False, server_default="ACTIVE"),
+    Column("assigned_to", String), Column("handoff_reason", Text),
+    CheckConstraint(
+        "status IN ('ACTIVE','WAITING_FOR_CUSTOMER','WAITING_FOR_CONFIRMATION',"
+        "'WAITING_FOR_APPROVAL','HUMAN_ASSIGNED','RESOLVED','CLOSED')",
+        name="conversation_status",
+    ),
+    ForeignKeyConstraint(["organization_id", "assigned_to"],
+                         ["organization_member.organization_id", "organization_member.user_id"],
+                         name="conversation_assignee_fk"),
     tenant_ref("customer_id", "customer"),
     ForeignKeyConstraint(["organization_id", "created_by"],
                          ["organization_member.organization_id", "organization_member.user_id"]),
@@ -122,6 +133,14 @@ agent_configuration = scoped("agent_configuration", text("name"), json_column("s
 agent_execution = scoped("agent_execution", text("configuration_id", index=True), Column("conversation_id", String),
                          text("status"), tenant_ref("configuration_id", "agent_configuration"),
                          tenant_ref("conversation_id", "conversation"))
+agent_turn = scoped(
+    "agent_conversation_turn", text("conversation_id"), text("execution_id", unique=True),
+    Column("verified_customer_id", String), Column("customer_message", Text, nullable=False),
+    json_column("result"), tenant_ref("conversation_id", "conversation"),
+    tenant_ref("execution_id", "agent_execution"), tenant_ref("verified_customer_id", "customer"),
+)
+Index("ix_agent_turn_recent", agent_turn.c.organization_id, agent_turn.c.conversation_id,
+      agent_turn.c.created_at, agent_turn.c.id)
 tool_call = scoped("tool_call", text("execution_id", index=True), text("name"), text("status"),
                    json_column("arguments"), json_column("result"), tenant_ref("execution_id", "agent_execution"))
 approval = table("approval_request", text("id", primary_key=True), ref("customer_id", "customer.id", index=True),

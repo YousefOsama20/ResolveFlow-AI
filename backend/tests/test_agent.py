@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.engine import Engine
 
 from backend.app.api.v1.endpoints import agent as api
@@ -48,6 +48,75 @@ class FixtureEmbedder:
     def encode(self, texts: Sequence[str], purpose: Literal["query", "passage"]) -> list[list[float]]:
         """Return one deterministic vector per input."""
         return [[1.0] + [0.0] * 383 for _ in texts]
+
+
+def test_persistent_memory_handoff_and_resume(seeded: Engine, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    """Check persisted follow-ups and explicit staff control across independent client sessions."""
+    monkeypatch.setenv("JWT_SECRET", uuid4().hex)
+    tenant = platform_models.BENCHMARK_ORG
+    password = "temporary memory fixture password"
+    with seeded.begin() as db:
+        order = db.execute(select(retail.order).limit(1)).mappings().one()
+        email = f"memory-{uuid4().hex}@example.com"
+        other_email = f"employee-{uuid4().hex}@example.com"
+        user_id = register(db, email, password)["id"]
+        employee_id = register(db, other_email, password)["id"]
+        actor = Actor(user_id, tenant, "owner")
+        repo.create(db, platform_models.member, organization_id=tenant, user_id=user_id, role="owner")
+        repo.create(db, platform_models.member, organization_id=tenant, user_id=employee_id, role="agent")
+        other_tenant = repo.create_resource(db, platform_models.organization, name="Memory isolation fixture")["id"]
+        repo.create(db, platform_models.member, organization_id=other_tenant, user_id=user_id, role="owner")
+        conversation_id = create_conversation(db, actor, "Tracking follow-up", order["customer_id"])["id"]
+        link_identity(db, actor, order["customer_id"], user_id)
+        headers = {"Authorization": f"Bearer {login(db, email, password)['access_token']}", "X-Organization-ID": tenant}
+        staff = {"Authorization": f"Bearer {login(db, other_email, password)['access_token']}", "X-Organization-ID": tenant}
+
+    provider = FixtureNlp()
+    provider.order_id = order["id"]
+    endpoint = f"/api/v1/conversations/{conversation_id}"
+    agent_url = "/api/v1/agents/execute"
+    follow_up = {"conversation_id": conversation_id, "message": "And when will it arrive?"}
+    try:
+        app.dependency_overrides[api.nlp_provider] = lambda: provider
+        with TestClient(app) as client:
+            first = client.post(agent_url, json={**follow_up, "message": f"Track {order['id']}."}, headers=headers)
+            assert first.status_code == 200, first.text
+            assert first.json()["status"] == "completed"
+        provider.order_id = None
+        provider.intent = "UNKNOWN"
+        with TestClient(app) as client:
+            second = client.post(agent_url, json=follow_up, headers=headers)
+            assert second.status_code == 200, second.text
+            assert second.json()["order_evidence"][0]["order_id"] == order["id"]
+            assert second.json()["missing_entities"] == []
+            history = client.get(endpoint + "/agent-turns", headers=headers)
+            assert history.status_code == 200, history.text
+            assert [row["customer_message"] for row in history.json()] == [follow_up["message"], f"Track {order['id']}."]
+            assert client.get(endpoint + "/agent-turns", headers={**headers, "X-Organization-ID": other_tenant}).status_code == 404
+            assert client.get(endpoint + "/summary", headers={**headers, "X-Organization-ID": other_tenant}).status_code == 404
+            takeover = client.post(endpoint + "/handoff", json={"reason": "Customer requested an employee"}, headers=headers)
+            assert takeover.status_code == 200, takeover.text
+            package = takeover.json()
+            assert package["conversation"]["status"] == "HUMAN_ASSIGNED"
+            assert package["conversation"]["assigned_to"] == user_id
+            assert package["recent_agent_turns"][0]["verified_customer_id"] == order["customer_id"]
+            assert "Customer statement: And when will it arrive?" in package["summary"]["body"]
+            assert f"Verified evidence: Order {order['id']}" in package["summary"]["body"]
+            app.dependency_overrides[api.nlp_provider] = FailingNlp
+            assert client.post(agent_url, json=follow_up, headers=headers).status_code == 409
+            assert client.post(endpoint + "/resume", headers=staff).status_code == 403
+            assert client.delete(endpoint + "/agent-memory", headers=staff).status_code == 403
+            assert client.post(endpoint + "/resume", headers=headers).json()["status"] == "ACTIVE"
+            assert client.delete(endpoint + "/agent-memory", headers=headers).status_code == 204
+            assert client.get(endpoint + "/summary", headers=headers).json()["body"] is None
+            app.dependency_overrides[api.nlp_provider] = lambda: provider
+            provider.intent = "ORDER_TRACKING"
+            assert client.post(agent_url, json=follow_up, headers=headers).json()["status"] == "needs_input"
+            assert client.get(endpoint, headers=headers).json()["status"] == "WAITING_FOR_CUSTOMER"
+    finally:
+        app.dependency_overrides.pop(api.nlp_provider, None)
+        with seeded.begin() as db:
+            db.execute(delete(platform_models.customer_identity).filter_by(organization_id=tenant, user_id=user_id))
 
 
 def test_agent_tracking_policy_and_denial(seeded: Engine, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811

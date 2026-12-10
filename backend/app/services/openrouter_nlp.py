@@ -63,7 +63,9 @@ class OpenRouterNlpProvider:
         """Submit one message to OpenRouter and validate the prediction.
 
         Send the text with a strict response schema and exclude routes that
-        collect data. The HTTP request uses a 30-second timeout.
+        collect data. Muse Ember uses a low reasoning setting and a larger
+        token budget to leave room for the structured answer. The HTTP
+        request uses a 30-second timeout.
 
         Args:
             text: Normalized customer message to submit to the provider.
@@ -76,6 +78,9 @@ class OpenRouterNlpProvider:
             NlpProviderError: If the request fails, the response is incomplete,
                 the model refuses, or the prediction fails parsing or validation.
         """
+        generation: dict[str, Any] = {"max_tokens": 1500}
+        if self.model == "meta/muse-ember-1.1:free":
+            generation = {"max_tokens": 4096, "reasoning": {"effort": "low"}}
         try:
             response = self.client.post(
                 "https://openrouter.ai/api/v1/chat/completions",
@@ -87,7 +92,7 @@ class OpenRouterNlpProvider:
                         {"role": "user", "content": text},
                     ],
                     "provider": {"require_parameters": True, "data_collection": "deny"},
-                    "max_tokens": 1500,
+                    **generation,
                     "response_format": {"type": "json_schema", "json_schema": {
                         "name": "nlp_prediction", "strict": True,
                         "schema": _strict_schema(NlpPrediction.model_json_schema()),

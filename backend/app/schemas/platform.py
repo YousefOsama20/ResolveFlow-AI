@@ -111,6 +111,12 @@ class ConversationInput(Input):
     customer_id: Identifier | None = None
 
 
+ConversationStatus = Literal[
+    "ACTIVE", "WAITING_FOR_CUSTOMER", "WAITING_FOR_CONFIRMATION", "WAITING_FOR_APPROVAL",
+    "HUMAN_ASSIGNED", "RESOLVED", "CLOSED",
+]
+
+
 class Conversation(ConversationInput):
     """Expose a conversation with its organization, creator, and creation time."""
 
@@ -118,6 +124,9 @@ class Conversation(ConversationInput):
     organization_id: str
     created_by: str
     created_at: datetime
+    status: ConversationStatus
+    assigned_to: str | None
+    handoff_reason: str | None
 
 
 class MessageInput(Input):
